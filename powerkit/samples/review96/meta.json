@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "kind": "review_v1",
+  "source_kind": "synthetic",
+  "source_label": "教学样例 A · 15 分钟",
+  "market": "JS",
+  "portfolio_id": "DEMO_01",
+  "price_point": "DEMO_POINT",
+  "delivery_date": "2026-12-20",
+  "timezone": "Asia/Shanghai",
+  "interval_min": 15,
+  "label": "index",
+  "quantity_unit": "MWh",
+  "price_unit": "CNY/MWh",
+  "model_id": "same_point_demo_v1",
+  "available_at": "2026-12-21T09:00:00+08:00"
+}

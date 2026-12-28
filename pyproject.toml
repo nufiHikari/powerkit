@@ -1,0 +1,28 @@
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "powerkit"
+version = "0.1.0"
+description = "PowerDesk 电力交易工作台（教学测算，未核验省级结算）"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "pydantic>=2,<3",
+    "httpx>=0.27.0",
+    "openpyxl>=3.1,<4",
+    "pandas>=2.2,<4",
+    "Pillow>=10.4",
+    "beautifulsoup4>=4.12,<5",
+]
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.12,<2"]
+
+[project.scripts]
+powerkit = "powerkit.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["powerkit"]

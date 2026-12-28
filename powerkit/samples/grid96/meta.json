@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "kind": "gridcheck_v1",
+  "source_kind": "synthetic",
+  "source_label": "教学样例 GridCheck",
+  "market": "JS",
+  "portfolio_id": "DEMO_01",
+  "price_point": "by_node",
+  "delivery_date": "2026-12-20",
+  "timezone": "Asia/Shanghai",
+  "interval_min": 15,
+  "label": "end",
+  "quantity_unit": "MW",
+  "price_unit": "CNY/MWh",
+  "model_id": "energy_check_v1",
+  "available_at": "2026-12-21T09:00:00+08:00"
+}

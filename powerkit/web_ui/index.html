@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PowerDesk · 电力交易工作台</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="./styles.css" />
+  <header>
+    <strong
+      ><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+        <rect width="32" height="32" rx="9" fill="#4da3ff" />
+        <path
+          d="M4 17h6l4-10 4 18 4-10h6"
+          fill="none"
+          stroke="#091726"
+          stroke-width="3"
+        /></svg
+      >PowerDesk</strong
+    >
+    <span>教学测算，未核验省级结算</span>
+    <div class="bar">
+      <button id="upload">导入 CSV</button
+      ><select aria-label="导入样例" id="samples">
+        <option value="">选择样例</option></select
+      ><button id="download" disabled>导出 Excel</button>
+      <button id="markdown" disabled>导出 MD</button>
+    </div>
+  </header>
+  <main>
+    <section class="bar" id="filters" aria-label="筛选批次"></section>
+    <nav id="views" aria-label="工作区"></nav>
+    <p role="alert" id="error"></p>
+    <div role="status" id="status"></div>
+    <section id="clean" hidden></section>
+    <section id="lab" hidden></section>
+    <section id="sim" hidden></section>
+    <section id="policy" hidden></section>
+    <section id="news" hidden></section>
+    <section id="welcome">
+      <div class="hero">
+        <svg class="landscape" viewBox="0 0 640 290" aria-hidden="true">
+          <defs>
+            <radialGradient id="halo">
+              <stop stop-color="#ffdc97" stop-opacity=".48"/>
+              <stop offset="1" stop-color="#ffdc97" stop-opacity="0"/>
+            </radialGradient>
+            <g id="wind" fill="#c6f6ff">
+              <path d="M-1 0  -3 145 H3 L1 0Z"/>
+              <path id="blade" d="M0 0 Q-6 -18 0 -77 Q4 -40 3 -16Z"/>
+              <use href="#blade" transform="rotate(120)"/>
+              <use href="#blade" transform="rotate(240)"/>
+              <circle r="4"/>
+            </g>
+          </defs>
+          <circle cx="405" cy="148" r="143" fill="url(#halo)"/>
+          <circle cx="405" cy="148" r="53" fill="#ffdfaa"/>
+          <path fill="#426988" d="M0 234 105 192 186 214 292 154 385 182 523 135 640 176V290H0Z"/>
+          <path fill="#23526c" d="M0 255 110 200 230 229 347 183 436 208 640 158V290H0Z"/>
+          <use href="#wind" transform="translate(230 164) scale(.54)" opacity=".65"/>
+          <use href="#wind" transform="translate(572 139) scale(.65)" opacity=".8"/>
+          <use href="#wind" transform="translate(328 91) scale(.98)"/>
+          <path fill="#173d54" d="M0 255 Q160 202 339 227T640 188V290H0Z"/>
+          <use href="#wind" transform="translate(490 113) scale(1.12)"/>
+          <path fill="#102b41" d="M0 279 Q170 218 354 254T640 218V290H0Z"/>
+          <g fill="none" stroke="#4bb9bf" stroke-opacity=".45">
+            <path id="ridge" d="M0 279 Q170 218 354 254T640 218"/>
+            <use href="#ridge" y="8"/><use href="#ridge" y="16"/><use href="#ridge" y="24"/>
+          </g>
+        </svg>
+        <div class="intro">
+          <small>POWERDESK　 /　 本地工作台</small>
+          <h1>从一个交付日开始</h1>
+          <p>用教学样例练习交易，或导入自己的数据。<br>计算与记录均保存在本机。</p>
+          <div class="bar">
+            <button class="primary" id="startSim">进入交易仿真　→</button>
+            <button id="startClean">快速数据清洗</button>
+            <button id="startLab">出清与储能实验</button>
+            <button id="startPolicy">电力政策知识库</button>
+            <button id="startNews">市场资讯与公告</button>
+          </div>
+        </div>
+      </div>
+      <h2>快速开始</h2>
+      <div id="actions"></div>
+    </section>
+    <section id="workspace" hidden>
+      <div class="bar" id="context"></div>
+      <div class="bar" id="editor"></div>
+      <div class="bar" id="tools"></div>
+      <div id="metrics"></div>
+      <div id="analysis">
+        <section
+          id="plot"
+          tabindex="0"
+          aria-label="时段分析，左右键切换，Home 和 End 跳转，回车定位台账"
+        ></section>
+        <aside id="detail"></aside>
+      </div>
+      <nav id="tabs" aria-label="明细类型"></nav>
+      <section id="records"></section>
+    </section>
+  </main>
+  <dialog id="preview" aria-label="本地预览">
+    <h2>本地预览</h2>
+    <p>选择 UTF-8 数据与元数据文件，确认后提交到本机。</p>
+    <label>CSV 数据<input id="csv" type="file" accept=".csv" /></label>
+    <label>元数据 JSON<input id="meta" type="file" accept=".json" /></label>
+    <pre id="excerpt"></pre>
+    <div class="bar">
+      <button id="cancel">取消</button
+      ><button class="primary" id="confirm" disabled>确认导入</button>
+    </div>
+  </dialog>
+  <script type="module" src="./app.js"></script>
+</html>

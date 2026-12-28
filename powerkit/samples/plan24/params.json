@@ -1,0 +1,16 @@
+{
+  "scenarios": [
+    {
+      "id": "base",
+      "load_factor": "1",
+      "da_shift": "0",
+      "rt_shift": "0"
+    },
+    {
+      "id": "low_rt",
+      "load_factor": "1",
+      "da_shift": "0",
+      "rt_shift": "-400"
+    }
+  ]
+}

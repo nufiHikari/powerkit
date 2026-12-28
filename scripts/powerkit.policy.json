@@ -1,0 +1,9 @@
+{
+  "description": "查询电力政策知识库中的官方历史文件、文号和 PDF 正文。把自然语言转成主题关键词和发布日期，引用原文链接，说明覆盖范围。",
+  "exec": ["/usr/bin/python3", "-I", "/usr/local/lib/powerkit-policy.py"],
+  "required": {"q": {"type":"string","description":"主题关键词，例如 虚拟电厂 或 储能 电价，多个词用空格连接，不含提问语气"}},
+  "optional": {
+    "start":{"type":"string","description":"起始日期 YYYY-MM-DD"},
+    "end":{"type":"string","description":"结束日期 YYYY-MM-DD"}
+  }
+}
