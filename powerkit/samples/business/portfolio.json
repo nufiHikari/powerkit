@@ -1,0 +1,31 @@
+{
+  "wholesale_prices": ["210", "320", "750", "380"],
+  "slot_periods": ["valley", "flat", "peak", "flat"],
+  "rule_pack": {
+    "pack_id": "local_example",
+    "market": "CUSTOM",
+    "version": "1.0",
+    "deviation_basis": "slot",
+    "deviation_band_ratio": "0.05",
+    "deviation_penalty_cny_mwh": "40",
+    "td_tariff_cny_mwh": "80",
+    "line_loss_rate": "0.02"
+  },
+  "accounts": [
+    {
+      "account_id": "A01", "name": "一号车间",
+      "contract": {"type": "fixed_price", "price_cny_mwh": "410"},
+      "actual_mwh": ["4", "6", "8", "5"], "declared_mwh": ["4", "6", "7", "6"]
+    },
+    {
+      "account_id": "A02", "name": "二号车间",
+      "contract": {"type": "tou_fixed", "tou_prices": {"valley": "280", "flat": "420", "peak": "790"}},
+      "actual_mwh": ["6", "2", "3", "4"], "declared_mwh": ["5", "3", "3", "4"]
+    },
+    {
+      "account_id": "A03", "name": "冷库",
+      "contract": {"type": "capped_spread", "service_fee_cny_mwh": "35", "floor_price_cny_mwh": "260", "cap_price_cny_mwh": "680"},
+      "actual_mwh": ["10", "4", "2", "3"], "declared_mwh": ["10", "4", "2", "3"]
+    }
+  ]
+}

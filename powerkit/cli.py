@@ -455,6 +455,9 @@ def _ds_handler(args: argparse.Namespace) -> int:
             dataset_type=args.dataset_type,
             source_id=args.source_id,
             price_unit=args.price_unit,
+            hourly_mode=args.hourly_mode,
+            encoding=args.encoding,
+            sheet_name=args.sheet if args.sheet is not None else 0,
         )
         payload = adapter.run_pipeline(args.province, args.start, args.end)
         exit_code = 3 if payload["status"] == "FAILED" else 0
@@ -693,7 +696,12 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
 
     from powerkit.cleaner.cli import register
+    from powerkit.quant.cli import register as register_quant
+    from powerkit.settle.cli import register as register_settle
+
     register(sub)
+    register_quant(sub)
+    register_settle(sub)
     mcp = sub.add_parser("mcp", help="启动本地只读 MCP 服务")
     mcp.add_argument("--transport", choices=("stdio", "streamable-http"), default="stdio")
     mcp.set_defaults(handler=_run_mcp)
@@ -706,6 +714,10 @@ def build_parser() -> argparse.ArgumentParser:
     ds_ingest.add_argument("--dataset-type", choices=("auto", "spot", "tou"), default="auto")
     ds_ingest.add_argument("--source-id", default=None)
     ds_ingest.add_argument("--price-unit", choices=("CNY/MWh", "CNY/kWh"), default=None)
+    ds_ingest.add_argument("--hourly-mode", choices=("expand_96", "keep_hourly"), default="expand_96",
+                           help="将小时行情扩成 96 点，或保留原始 24 点用于研究")
+    ds_ingest.add_argument("--sheet", help="Excel 工作表名称，默认首张")
+    ds_ingest.add_argument("--encoding", choices=("utf-8-sig", "gb18030", "gbk"), help="文本编码，默认自动尝试")
 
     ds_weather = sub.add_parser("ds-fetch-weather", help="拉取或离线导入 Open-Meteo 气象边界特征")
     ds_weather.add_argument("--province", required=True)

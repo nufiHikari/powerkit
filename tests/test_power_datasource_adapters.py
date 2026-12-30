@@ -20,6 +20,7 @@ from powerkit.datasource.adapters import (
     ZhidianDCAdapter,
 )
 from powerkit.datasource.store import MarketDataStore
+from powerkit.datasource.adapters.local_csv import normalize_spot_dataframe
 
 REPO = Path(__file__).resolve().parents[1]
 SAMPLES = REPO / "powerkit" / "samples" / "datasource"
@@ -33,6 +34,37 @@ class DatasourceAdapterTests(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.temp.cleanup()
+
+    def test_multiple_hourly_sources_and_mixed_granularity_are_independent(self):
+        def price_file(source, count):
+            return pd.DataFrame({"trade_date": "2026-11-01", "source_id": source,
+                                 "point_id": range(1, count + 1), "rt_price": range(count)})
+
+        raw = pd.concat([price_file("first", 24), price_file("other", 24), price_file("quarter", 96)])
+        for mode, count in [("keep_hourly", 24), ("expand_96", 96)]:
+            out = normalize_spot_dataframe(raw, default_province="SD", source_id="default", hourly_mode=mode)
+            for source in ("first", "other"):
+                hourly = out.loc[out["source_id"] == source]
+                self.assertEqual(len(hourly), count)
+                self.assertEqual(hourly["point_id"].tolist(), list(range(1, 97, 96 // count)))
+                self.assertEqual(hourly["rt_price"].tolist(), [i * 24 // count for i in range(count)])
+            self.assertEqual(out.loc[out["source_id"] == "quarter", "rt_price"].tolist(), list(range(96)))
+
+    def test_local_clock_validation_and_per_source_end_labels(self):
+        options = {"default_province": "SD", "source_id": "local", "hourly_mode": "keep_hourly"}
+        for changes in ({"point_id": 1.4}, {"point_id": 0}, {"point_id": 97}, {"time": "00:00:01"},
+                        {"time": "00:10"}, {"time": "01:00", "point_id": 7},
+                        {"timestamp": "2026-11-02 00:00:00"}, {"timestamp": "2026-11-01 00:00:30"}):
+            raw = pd.DataFrame([{"trade_date": "2026-11-01", "rt_price": 200, **changes}])
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                normalize_spot_dataframe(raw, **options)
+        raw = pd.DataFrame([{"trade_date": "2026-11-01", "source_id": key,
+                             "time": f"{i:02d}:00", "rt_price": i}
+                            for key, start in (("a", 0), ("b", 1)) for i in range(start, start + 24)])
+        for frame in (raw, raw.assign(timestamp=raw.trade_date + " " + raw.time).drop(columns="time")):
+            out = normalize_spot_dataframe(frame, **options)
+            self.assertEqual(out["point_id"].tolist(), list(range(1, 97, 4)) * 2)
+            self.assertEqual(out["trade_date"].unique().tolist(), ["2026-11-01"])
 
     def test_local_csv_sd_96_spot_and_auto_net_load(self) -> None:
         adapter = LocalCSVAdapter(store=self.store, file_path=SAMPLES / "sd_spot_96.csv")

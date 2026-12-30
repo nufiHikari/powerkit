@@ -1,5 +1,7 @@
 # PowerDesk（`powerkit`）快速上手指南
 
+如果手里已有现货电价表、零售客户曲线或外部结算单，可直接从[现货研究与对账](BUSINESS.md)开始。页面内置示例支持先看结果，再下载表头替换数据。
+
 本指南帮助你在本机 5 分钟内跑通数据导入、单日复盘、事前 A/B 方案比较与错误定位。完整字段定义见 [DATA_DICTIONARY.md](./DATA_DICTIONARY.md)，数学公式见 [MODELS.md](./MODELS.md)，1–5 节点 96 点三阶段电力交易教学仿真见 [SIMULATION.md](./SIMULATION.md)。
 
 > **边界提示**：所有输出均为教学模拟测算（`same_point_demo_v1` / `energy_check_v1`），未核验任何省级官方结算规则。

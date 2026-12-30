@@ -335,6 +335,26 @@ def render_report(service, run_id, fmt):
     return run["operation"] + "." + fmt, data
 
 
+def write_business_report(path, render, *, formats, sources, overwrite=False):
+    """在渲染前检查格式和源文件，沿用原子写入和默认不覆盖的策略。"""
+    dest = Path(path)
+    fmt = dest.suffix.lower().lstrip(".")
+    if fmt not in formats:
+        raise PowerInputError("导出文件仅支持 " + " 或 ".join("." + f for f in formats), code="INVALID_PARAMS")
+    try:
+        output = dest.resolve()
+        for source in sources:
+            if source and Path(source).resolve() == output:
+                raise PowerInputError("不得覆盖输入文件", code="INVALID_FILE")
+        if not overwrite and dest.exists():
+            raise PowerInputError("目标文件已存在，请指定 --overwrite")
+        dest.parent.mkdir(parents=True, exist_ok=True)
+    except (OSError, RuntimeError) as exc:
+        raise PowerInputError(f"无法打开报告路径 {dest}", code="INVALID_FILE") from exc
+    write_report(dest, render(fmt), overwrite)
+    return str(dest)
+
+
 def write_report(path: Path, data: bytes, overwrite=False):
     temp = None
     try:

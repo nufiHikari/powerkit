@@ -1,4 +1,5 @@
 import { showPolicy } from "./policy.js";
+import { showBusiness } from "./business.js";
 import { showCleaner } from "./clean.js";
 import { showLab } from "./learn.js";
 import { showNews } from "./news.js";
@@ -37,6 +38,7 @@ export const state = { phase: "empty", catalog: [], filters: {}, slot: 1 };
 const s = state;
 let requestSeq = 0,
   controller,
+  closeBusiness,
   chart;
 function button(parent, title, fn, cls) {
   const b = add($(parent), "button", title, cls);
@@ -76,6 +78,9 @@ for (const [id, format] of [["download", "xlsx"], ["markdown", "md"]]) {
 }
 function clear() {
   document.body.classList.remove("sim-mode");
+  closeBusiness?.();
+  closeBusiness = null;
+  $("business").hidden = true;
   $("clean").hidden = true;
   $("lab").hidden = true;
   $("sim").hidden = true;
@@ -298,6 +303,15 @@ function render() {
   filters();
   const d = s.d;
   $("views").replaceChildren();
+  const business = button("views", "现货研究与对账", () => launchBusiness());
+  function launchBusiness(key) {
+    clear();
+    phase("business");
+    for (const b of $("views").children) b.classList.toggle("active", b === business);
+    const run = s.run?.operation === "review" ? s.run : null;
+    closeBusiness = showBusiness($("business"), render, run, key);
+  }
+  $("startBusiness").onclick = () => business.click();
   for (const [key, label] of Object.entries(views)) {
     const b = button(
       "views",
@@ -403,6 +417,8 @@ function render() {
       "primary",
     ).disabled = !s.op;
   else button("tools", "进入" + views[s.op], () => switchView(s.op), "primary");
+  if (s.view === "review" && s.run?.operation === "review")
+    button("tools", "用本次复盘对账", () => launchBusiness("reconcile"));
   paint();
 }
 function paint() {

@@ -1,12 +1,12 @@
 # PowerDesk（`powerkit`）
 
-本地运行的电力交易教学测算与数据核对工作台。支持 CSV、TSV、Excel 快速清洗、24/96 点数据核对、购电成本复盘、A/B 方案比较、组合汇总、负荷回测、出清储能实验与电力交易教学仿真。
+本地电力数据分析和核对工作台。可以用 24/96 点电价表回测预测模型、回放储能收益，用自有科目表、复盘快照或零售组合核对账单，追溯到客户、交易日、时段和源行。
 
-由前期浏览器端原型（96 点数据检查与双区域出清学习台）重构整合而来，采用 Python + SQLite 提供离线可用的数据清洗、复盘测算、每日公开资讯政策追踪与多节点教学仿真能力。
+同一仓库还保留表格清洗、购电成本复盘、日前方案比较、负荷预测、公开资讯与政策检索、出清实验和多节点教学仿真。
 
-[快速数据清洗](docs/power/CLEANER.md) · [上手教程](docs/power/QUICKSTART.md) · [电力交易仿真](docs/power/SIMULATION.md) · [功能与使用边界](docs/power/STATUS.md) · [集成验收与样例报告](docs/power/ACCEPTANCE.md)
+[现货研究与对账](docs/power/BUSINESS.md) · [模块边界](docs/power/ARCHITECTURE.md) · [快速数据清洗](docs/power/CLEANER.md) · [上手教程](docs/power/QUICKSTART.md) · [电力交易仿真](docs/power/SIMULATION.md) · [功能与使用边界](docs/power/STATUS.md)
 
-> **重要声明**：内置计算模型 `same_point_demo_v1` 与 `energy_check_v1` 均为教学演示口径，**未核验、未绑定任何省级官方结算规则**，不得将测算结果作为真实结算依据或交易指令。本工具仅在本机运行，不连接交易账户、不报单、不联网。
+> **适用范围**　内置教学模型和自定义规则包均未经省级官方规则和真实账单核验。分析结果仅供研究与排查，不连接交易账户、不报单。文件测算、对账和仿真可离线使用。启用资讯、政策或气象采集等功能时会访问相应外部服务。
 
 ## 快速开始
 
@@ -29,11 +29,28 @@ POWER_HOME=~/.powerkit .venv-power/bin/powerkit web --host 127.0.0.1 --port 7861
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `POWER_HOME` | `~/.powerkit` | 本地 SQLite 数据目录（`power.sqlite3`） |
+| `POWER_HOME` | `~/.powerkit` | 本地 SQLite 数据目录，含复盘库 `power.sqlite3` 与行情库 `market_data.sqlite3` |
 | `POWER_HOST` | `127.0.0.1` | 监听地址（建议保持本机回环地址） |
 | `POWER_PORT` | `7861` | 监听端口（被占用时会报错退出，不会终止占用进程） |
 
 > 电力入口不自动读取 `.env` 文件；所有配置均通过显式环境变量或 CLI 参数传入。
+
+### 先跑通现货研究与对账
+
+打开工作台的 **现货研究与对账**，在四个页签任选一个点击 **运行示例**。储能页选择 **使用示例成本参数** 后，21 天合成样本的计划净收益为 20,610.55 元。对账示例故意保留 3 个待核项，账单比系统多 345.01 元。直接选文件分析不会导入数据库。
+
+以下命令在仓库根目录运行，输出到新的临时目录。对账示例的退出码应为 `3`，仍会生成报告。
+
+```bash
+s=powerkit/samples/business
+out="$(mktemp -d)"
+powerkit quant-storage-analyze --file "$s/prices.csv" --input "$s/storage.json" --out "$out/storage.xlsx" --json
+powerkit quant-price-backtest --file "$s/prices.csv" --storage-model ridge_regression --storage-input "$s/storage.json" --out "$out/backtest.xlsx" --json
+powerkit settle-portfolio --input "$s/portfolio.json" --out "$out/portfolio.xlsx" --json
+powerkit settle-reconcile --statement "$s/statement.csv" --expected "$s/expected.csv" --out "$out/diff.xlsx" --json
+```
+
+详见[输入表头、单位、回放假设、结果核验与 HTTP 接口](docs/power/BUSINESS.md)。
 
 ## 日常操作
 
@@ -43,6 +60,10 @@ POWER_HOME=~/.powerkit .venv-power/bin/powerkit web --host 127.0.0.1 --port 7861
 
 | 命令 | 用途 |
 | --- | --- |
+| `powerkit quant-storage-analyze` | 比较固定窗口、预测调度与事后上限，拆分各项成本，定位亏损日和最大回撤 |
+| `powerkit quant-price-backtest` | 四个模型逐日滚动回测，可预先选一个模型做样本外储能回放 |
+| `powerkit settle-reconcile` | 按科目逐项核对，支持分户及整单容差、量价验算与差异归因 |
+| `powerkit settle-portfolio` | 按户计算零售应收、批发成本和偏差费用，可逐时段追溯毛利 |
 | `powerkit demo <样例名> [--json]` | 导入内置样例并执行匹配计算（`broken96` 返回退出码 `3` 且不计算） |
 | `powerkit ingest --csv <data.csv> --meta <meta.json> [--json]` | 校验并导入标准 CSV 与元数据 JSON，返回 `dataset_id` |
 | `powerkit run --dataset <id> --operation review\|compare\|check [--params <p.json>] [--json]` | 对已导入的有效数据集执行复盘、情景比较或单价金额检查 |
@@ -52,7 +73,7 @@ POWER_HOME=~/.powerkit .venv-power/bin/powerkit web --host 127.0.0.1 --port 7861
 | `powerkit export --run RUN_ID --format xlsx --out review.xlsx` | 导出快照，Markdown 使用 `--format md` |
 | `powerkit web [--host H] [--port P]` | 启动本地 HTTP 服务（默认 `http://127.0.0.1:7861`） |
 
-**退出码**：`0` 成功；`1` 内部或存储错误；`2` 文件/参数/元数据/未找到等输入错误；`3` 数据质量阻断、操作不匹配或规则未核验。
+**退出码**　`0` 成功，`1` 内部或存储错误，`2` 文件、参数、元数据或未找到等输入错误，`3` 对账未通过、数据质量阻断、操作不匹配或规则未核验。
 
 快速体验（完整上手教程见 [docs/power/QUICKSTART.md](./docs/power/QUICKSTART.md)）：
 
@@ -65,7 +86,7 @@ export POWER_HOME="$(mktemp -d)"
 
 ### Web 端现状
 
-工作台提供数据检查、日前比较、交易复盘、历史记录、独立的出清与储能实验页以及电力交易仿真页。在“历史记录”中点击运行编号可重新打开快照。多日映射导入使用 CLI，组合汇总、预测、回测和规则查询可通过 CLI 或 HTTP 调用。
+在“历史记录”中点击运行编号可重新打开快照，交易复盘结果页可直接选择“用本次复盘对账”。“现货研究与对账”支持下载 JSON 和 Excel，两类结算结果还能导出 Markdown。多日映射导入使用 CLI，组合汇总、七日负荷预测和规则查询可通过 CLI 或 HTTP 调用。
 
 ## P5.1 组合复盘与区间月报
 
@@ -236,6 +257,8 @@ export POWER_HOME="$(mktemp -d)"
 
 | 文档 | 内容 |
 | --- | --- |
+| [现货研究与对账](docs/power/BUSINESS.md) | 四个业务流程、样例结果、口径、文件格式和接口 |
+| [模块边界](docs/power/ARCHITECTURE.md) | 仓库内四个子包的职责、依赖和回归验证 |
 | [验收记录](docs/power/ACCEPTANCE.md) | 固定样例、各阶段验证、报告下载与仓库外安装 |
 | [docs/power/QUICKSTART.md](./docs/power/QUICKSTART.md) | 零基础上手教程、自备数据导入示例、常见错误排查与备份回退 |
 | [docs/power/SIMULATION.md](./docs/power/SIMULATION.md) | P6 电力交易教学仿真 v2（1–5 节点、96 点峰平谷、三阶段出清与三层结算报表、20 个 HTTP 路由与 17 个 CLI 命令） |

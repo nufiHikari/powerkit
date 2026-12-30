@@ -11,7 +11,7 @@ from io import BytesIO, StringIO
 from itertools import islice
 from pathlib import Path
 from xml.etree.ElementTree import ParseError
-from zipfile import BadZipFile
+from zipfile import BadZipFile, ZipFile
 
 from openpyxl import load_workbook
 from openpyxl.utils.exceptions import InvalidFileException
@@ -20,10 +20,11 @@ from powerkit.ingest.gridcheck import GRIDCHECK_COLUMNS
 from powerkit.ingest.mapping import check_units, column_indices, parse_date, suggest_mapping
 from powerkit.ingest.validate import finish_import, validate_gridcheck_row, validate_meta
 from powerkit.models import PowerInputError, PowerLimitError, canonical_json
-from powerkit.settings import MAX_CSV_BYTES, MAX_PAGE_SIZE, MAX_RECORDS
+from powerkit.settings import (
+    MAX_CSV_BYTES, MAX_PAGE_SIZE, MAX_RECORDS, MAX_TABLE_CELLS, MAX_TABLE_COLUMNS, MAX_TABLE_ROWS,
+)
 
 MAX_TABLE_BYTES = 20 * 1024 * 1024
-MAX_TABLE_ROWS = 150_000
 ENCODINGS = ("utf-8-sig", "gb18030", "gbk")
 
 
@@ -63,14 +64,17 @@ def _text_rows(data, encoding, suffix):
 
 
 @contextmanager
-def _open_table(path, encoding, sheet, limit):
+def _open_table(path, encoding, sheet, limit, *, content=None):
     path = Path(path)
     suffix = path.suffix.lower()
     if suffix not in (".csv", ".tsv", ".xlsx") or encoding not in ENCODINGS:
         raise PowerInputError("仅支持 CSV、TSV、XLSX 和指定编码，不支持 XLS", code="INVALID_FILE")
     try:
-        with path.open("rb") as stream:
-            data = stream.read(limit + 1)
+        if content is None:
+            with path.open("rb") as stream:
+                data = stream.read(limit + 1)
+        else:
+            data = content
         if len(data) > limit:
             raise PowerLimitError(f"文件超过 {limit // 1024**2} MiB", code="LIMIT_EXCEEDED")
         digest = hashlib.sha256(data).hexdigest()
@@ -78,6 +82,9 @@ def _open_table(path, encoding, sheet, limit):
             sheets = []
             conventions = None
             if suffix == ".xlsx":
+                with ZipFile(BytesIO(data)) as archive:
+                    if sum(info.file_size for info in archive.infolist()) > 128 * 1024**2:
+                        raise PowerLimitError("工作簿解压后超过 128 MiB")
                 books = [stack.enter_context(closing(load_workbook(
                     BytesIO(data), read_only=True, data_only=flag, keep_links=False, keep_vba=False
                 ))) for flag in (False, True)]
@@ -100,8 +107,56 @@ def _open_table(path, encoding, sheet, limit):
     except UnicodeDecodeError as exc:
         raise PowerInputError(f"文件无法按 {encoding} 严格解码", code="INVALID_FILE") from exc
     except (OSError, BadZipFile, InvalidFileException, ParseError, csv.Error,
-            ValueError, KeyError, IndexError, OverflowError) as exc:
+            ValueError, KeyError, IndexError, OverflowError, RuntimeError, TypeError) as exc:
         raise PowerInputError("表格无法读取，请检查文件格式", code="INVALID_FILE") from exc
+
+
+def table_records(path, *, encoding="utf-8-sig", sheet=None, header=1, content=None):
+    """按实际行号返回有表头的记录。传入 content 时只使用文件名后缀，绝不读本地路径。"""
+    if type(header) is not int or not 1 <= header <= MAX_TABLE_ROWS:
+        raise PowerInputError("header 必须为有效表头行号（从 1 开始）", code="INVALID_PARAMS")
+    if encoding == "utf-8":
+        encoding = "utf-8-sig"
+    with _open_table(path, encoding, sheet, MAX_TABLE_BYTES, content=content) as (_, _, rows, _, _):
+        headers = None
+        count = 0
+        for number, row in rows:
+            if number > MAX_TABLE_ROWS + header or len(row) > MAX_TABLE_COLUMNS:
+                raise PowerLimitError("表格最多支持 15 万条记录和 256 列")
+            if number < header:
+                continue
+            if number == header:
+                headers = [_text(cell).strip() for cell in row]
+                names = [name for name in headers if name]
+                if not names or len(names) != len(set(names)):
+                    raise PowerInputError(f"第 {number} 行表头为空或有重名列", code="INVALID_FILE")
+                continue
+            if headers is None:
+                raise PowerInputError("找不到指定表头行", code="INVALID_FILE")
+            if not any(_text(cell).strip() for cell in row):
+                continue
+            # 以表头宽度计入稀疏行，在收集全部记录或构建 DataFrame 前限制展开规模。
+            count += 1
+            if count * len(headers) > MAX_TABLE_CELLS:
+                raise PowerLimitError("表格最多支持 800 万个单元格")
+            record = {}
+            for i, cell in enumerate(row):
+                value = _text(cell).strip()
+                if i >= len(headers) or not headers[i]:
+                    if value:
+                        raise PowerInputError(
+                            f"第 {number} 行第 {i + 1} 列无对应表头，请检查分隔符与千分位",
+                            code="INVALID_FILE",
+                        )
+                    continue
+                if value == "[公式未计算]" or value.startswith("[Excel错误 "):
+                    raise PowerInputError(
+                        f"第 {number} 行 {headers[i]} 存在未计算的公式或 Excel 错误", code="INVALID_FILE",
+                    )
+                record[headers[i]] = value or None
+            yield number, record
+        if headers is None:
+            raise PowerInputError("找不到指定表头行", code="INVALID_FILE")
 
 
 def inspect_file(path, encoding="utf-8-sig", sheet=None):

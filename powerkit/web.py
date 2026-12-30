@@ -18,8 +18,12 @@ from powerkit.engine import clearing, rules, storage_dispatch
 from powerkit.service import PowerService
 from powerkit.settings import MAX_CSV_BYTES, MAX_JSON_BYTES
 from powerkit.sim_service import SimulationService
+from powerkit.sim.router import build_sim_router
+from powerkit.quant.router import build_quant_router
+from powerkit.settle.router import build_settle_router
 
 from powerkit import PRODUCT_NAME, __version__
+from powerkit.inputs import unique_object
 from powerkit.models import SCHEMA_VERSION
 from powerkit.settings import Settings
 
@@ -27,6 +31,9 @@ _STATIC_TYPES = {
     "index.html": "text/html; charset=utf-8",
     "styles.css": "text/css; charset=utf-8",
     "app.js": "text/javascript; charset=utf-8",
+    "business.js": "text/javascript; charset=utf-8",
+    "business-results.js": "text/javascript; charset=utf-8",
+    "business.css": "text/css; charset=utf-8",
     "learn.js": "text/javascript; charset=utf-8",
     "clean.js": "text/javascript; charset=utf-8",
     "policy.js": "text/javascript; charset=utf-8",
@@ -112,7 +119,7 @@ async def _body(request: Request, *allowed: str, decimal_text=False) -> dict:
     if not data and not allowed:
         return {}
     try:
-        obj = json.loads(data.decode("utf-8"), parse_float=str if decimal_text else float)
+        obj = json.loads(data.decode("utf-8"), parse_float=str if decimal_text else float, object_pairs_hook=unique_object)
         json.dumps(obj, ensure_ascii=False, allow_nan=False).encode("utf-8")
     except (ValueError, RecursionError) as exc:
         raise PowerInputError("无效 JSON", code="INVALID_JSON") from exc
@@ -163,6 +170,25 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from powerkit.cleaner.service import perform
         _params(request)
         return perform("presets", {}, service)
+
+    @app.get("/api/v1/analysis/examples/{name}")
+    def analysis_example(name: str, request: Request):
+        from powerkit.ingest.uploads import EXAMPLES
+
+        _params(request)
+        if name not in EXAMPLES:
+            raise PowerNotFoundError("示例不存在")
+        data = resources.files("powerkit").joinpath("samples", "business", name).read_bytes()
+        return Response(data, media_type="application/json" if name.endswith(".json") else "text/csv",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+    @app.post("/api/v1/analysis/parse")
+    async def analysis_parse(request: Request):
+        from powerkit.ingest.uploads import parse_upload
+
+        data = await _body(request, "name", "data", "header", "sheet", "encoding")
+        parsed = await run_in_threadpool(parse_upload, data)
+        return JSONResponse(parsed, headers={"Cache-Control": "no-store"})
 
     @app.post("/api/v1/clean/{action}")
     async def clean_table(action: str, request: Request):
@@ -723,168 +749,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         _params(request)
         return service.get_run(run_id)
 
-    @app.get("/api/v1/sim/scenarios")
-    def sim_scenarios(request: Request):
-        _check_origin(request)
-        _params(request)
-        return simulation.list_scenarios()
-
-    @app.get("/api/v1/sim/sessions")
-    async def sim_sessions(request: Request):
-        _check_origin(request)
-        _params(request)
-        return await run_in_threadpool(simulation.list_sessions)
-
-    @app.post("/api/v1/sim/sessions")
-    async def sim_create_session(request: Request):
-        body = await _body(request, "scenario_id", "role", "node_count")
-        scenario_id, role = body.get("scenario_id"), body.get("role")
-        if not isinstance(scenario_id, str) or not isinstance(role, str):
-            raise PowerInputError("参数无效", code="INVALID_PARAMS")
-        if "node_count" in body:
-            raw_nodes = body["node_count"]
-            if isinstance(raw_nodes, bool) or not isinstance(raw_nodes, int):
-                raise PowerInputError(
-                    "node_count 必须为整数", code="INVALID_PARAMS"
-                )
-            node_count = raw_nodes
-        else:
-            node_count = 2
-        result = await run_in_threadpool(
-            simulation.create_session, scenario_id, role, node_count
-        )
-        return JSONResponse(result, status_code=201)
-
-    @app.get("/api/v1/sim/sessions/{session_id}")
-    async def sim_get_session(request: Request, session_id: str):
-        _check_origin(request)
-        _params(request)
-        return await run_in_threadpool(simulation.get_session, session_id)
-
-    @app.get("/api/v1/sim/sessions/{session_id}/assets")
-    async def sim_assets(request: Request, session_id: str):
-        _check_origin(request)
-        _params(request)
-        return await run_in_threadpool(simulation.assets, session_id)
-
-    @app.get("/api/v1/sim/sessions/{session_id}/market")
-    async def sim_market(request: Request, session_id: str):
-        _check_origin(request)
-        _params(request)
-        return await run_in_threadpool(simulation.market, session_id)
-
-    @app.get("/api/v1/sim/sessions/{session_id}/central")
-    async def sim_central(request: Request, session_id: str):
-        _check_origin(request)
-        _params(request)
-        return await run_in_threadpool(simulation.central, session_id)
-
-    @app.post("/api/v1/sim/sessions/{session_id}/central/bids")
-    async def sim_add_central_bid(request: Request, session_id: str):
-        body = await _body(
-            request,
-            "asset_id",
-            "period",
-            "segment",
-            "quantity_mwh",
-            "price_yuan_mwh",
-        )
-        raw_seg = body.get("segment")
-        if isinstance(raw_seg, bool) or not isinstance(raw_seg, int):
-            raise PowerInputError("segment 必须为 1–3 的整数", code="INVALID_PARAMS")
-        return await run_in_threadpool(
-            simulation.add_central_bid,
-            session_id,
-            body.get("asset_id"),
-            body.get("period"),
-            raw_seg,
-            body.get("quantity_mwh"),
-            body.get("price_yuan_mwh"),
-        )
-
-    @app.post("/api/v1/sim/sessions/{session_id}/central/bids/{bid_id}/cancel")
-    async def sim_cancel_central_bid(request: Request, session_id: str, bid_id: str):
-        await _body(request)
-        return await run_in_threadpool(
-            simulation.cancel_central_bid, session_id, bid_id
-        )
-
-    @app.post("/api/v1/sim/sessions/{session_id}/central/clear")
-    async def sim_clear_central(request: Request, session_id: str):
-        await _body(request)
-        return await run_in_threadpool(simulation.clear_central, session_id)
-
-    @app.get("/api/v1/sim/sessions/{session_id}/rolling")
-    async def sim_rolling(request: Request, session_id: str):
-        _check_origin(request)
-        _params(request)
-        return await run_in_threadpool(simulation.rolling, session_id)
-
-    @app.post("/api/v1/sim/sessions/{session_id}/rolling/orders")
-    async def sim_add_rolling_order(request: Request, session_id: str):
-        body = await _body(
-            request,
-            "asset_id",
-            "period",
-            "direction",
-            "quantity_mwh",
-            "price_yuan_mwh",
-        )
-        return await run_in_threadpool(
-            simulation.add_rolling_order,
-            session_id,
-            body.get("asset_id"),
-            body.get("period"),
-            body.get("direction"),
-            body.get("quantity_mwh"),
-            body.get("price_yuan_mwh"),
-        )
-
-    @app.post("/api/v1/sim/sessions/{session_id}/rolling/orders/{order_id}/cancel")
-    async def sim_cancel_rolling_order(
-        request: Request, session_id: str, order_id: str
+    for router in (
+        build_sim_router(
+            simulation,
+            check_origin=_check_origin,
+            params=_params,
+            body=_body,
+        ),
+        build_quant_router(app_settings, body=_body),
+        build_settle_router(service, body=_body),
     ):
-        await _body(request)
-        return await run_in_threadpool(
-            simulation.cancel_rolling_order, session_id, order_id
-        )
-
-    @app.post("/api/v1/sim/sessions/{session_id}/rolling/tick")
-    async def sim_tick_rolling(request: Request, session_id: str):
-        await _body(request)
-        return await run_in_threadpool(simulation.tick_rolling, session_id)
-
-    @app.post("/api/v1/sim/sessions/{session_id}/rolling/close")
-    async def sim_close_rolling(request: Request, session_id: str):
-        await _body(request)
-        return await run_in_threadpool(simulation.close_rolling, session_id)
-
-    @app.get("/api/v1/sim/sessions/{session_id}/day-ahead")
-    async def sim_day_ahead(request: Request, session_id: str):
-        _check_origin(request)
-        _params(request)
-        return await run_in_threadpool(simulation.day_ahead, session_id)
-
-    @app.post("/api/v1/sim/sessions/{session_id}/day-ahead/submit")
-    async def sim_submit_day_ahead(request: Request, session_id: str):
-        body = await _body(request, "units", "customers")
-        return await run_in_threadpool(simulation.submit_day_ahead, session_id, body)
-
-    @app.post("/api/v1/sim/sessions/{session_id}/day-ahead/clear")
-    async def sim_clear_day_ahead(request: Request, session_id: str):
-        await _body(request)
-        return await run_in_threadpool(simulation.clear_day_ahead, session_id)
-
-    @app.get("/api/v1/sim/sessions/{session_id}/settlement")
-    async def sim_settlement(request: Request, session_id: str):
-        _check_origin(request)
-        _params(request)
-        return await run_in_threadpool(simulation.settlement, session_id)
-
-    @app.post("/api/v1/sim/sessions/{session_id}/settlement/calculate")
-    async def sim_calculate_settlement(request: Request, session_id: str):
-        await _body(request)
-        return await run_in_threadpool(simulation.calculate_settlement, session_id)
+        for route in router.routes:
+            app.add_api_route(
+                route.path,
+                route.endpoint,
+                methods=list(route.methods),
+                tags=route.tags,
+                response_class=route.response_class,
+            )
 
     @app.get("/api/v1/health")
     def health(request: Request) -> dict[str, object]:

@@ -1,0 +1,7 @@
+account_id,trade_date,item_code,item_name,quantity_mwh,price_cny_mwh,amount_cny
+A01,2026-12-01,contract,合约电费,12,350,4200
+A01,2026-12-01,spot,实时偏差,2,450,900
+A01,2026-12-01,adjust,退补,-1,100,-100
+A02,2026-12-01,contract,合约电费,15,310,4650
+A02,2026-12-01,spot,实时偏差,3,320,960
+A03,2026-12-01,contract,合约电费,6,300,1800

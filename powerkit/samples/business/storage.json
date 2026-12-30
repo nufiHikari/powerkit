@@ -1,0 +1,12 @@
+{
+  "power_mw": "1",
+  "energy_max_mwh": "2",
+  "energy_step_mwh": "0.05",
+  "eta_c": "0.95",
+  "eta_d": "0.95",
+  "capex_cny_per_kwh": "1000",
+  "cycle_life": "6000",
+  "replacement_fraction": "0.6",
+  "om_var_cny_per_mwh": "5",
+  "mode": "daily"
+}

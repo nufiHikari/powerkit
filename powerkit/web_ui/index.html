@@ -5,6 +5,7 @@
   <title>PowerDesk · 电力交易工作台</title>
   <link rel="icon" href="data:," />
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./business.css" />
   <header>
     <strong
       ><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
@@ -32,6 +33,7 @@
     <p role="alert" id="error"></p>
     <div role="status" id="status"></div>
     <section id="clean" hidden></section>
+    <section id="business" hidden></section>
     <section id="lab" hidden></section>
     <section id="sim" hidden></section>
     <section id="policy" hidden></section>
@@ -72,7 +74,8 @@
           <h1>从一个交付日开始</h1>
           <p>用教学样例练习交易，或导入自己的数据。<br>计算与记录均保存在本机。</p>
           <div class="bar">
-            <button class="primary" id="startSim">进入交易仿真　→</button>
+            <button class="primary" id="startBusiness">现货研究与对账　→</button>
+            <button id="startSim">进入交易仿真</button>
             <button id="startClean">快速数据清洗</button>
             <button id="startLab">出清与储能实验</button>
             <button id="startPolicy">电力政策知识库</button>

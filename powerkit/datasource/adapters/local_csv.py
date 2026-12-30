@@ -16,27 +16,14 @@ from powerkit.datasource.base import (
     check_table_structure,
     timestamp_to_point_id,
 )
+from powerkit.datasource.columns import (
+    SPOT_ALIASES as _SPOT_ALIASES, clean_header_key as _clean_header_key, price_multiplier,
+)
 from powerkit.datasource.profiles import normalize_province
 from powerkit.datasource.store import SPOT_COLUMNS, TOU_COLUMNS, MarketDataStore
 
 ENCODINGS = ("utf-8-sig", "gb18030", "gbk")
 VALID_PERIOD_TYPES = ("尖峰", "高峰", "平段", "低谷", "深谷")
-
-_SPOT_ALIASES: dict[str, tuple[str, ...]] = {
-    "province": ("province", "prov", "省份", "省", "区域"),
-    "trade_date": ("trade_date", "date", "delivery_date", "日期", "交易日", "交割日", "运行日"),
-    "timestamp": ("timestamp", "datetime", "ts", "时间戳", "时间"),
-    "time": ("time", "hhmm", "时刻", "时间点"),
-    "point_id": ("point_id", "point", "slot", "period", "时段", "时段序号", "点号", "点位"),
-    "da_price": ("da_price", "rq_price", "day_ahead_price", "日前电价", "日前出清电价", "日前出清价", "日前价格"),
-    "rt_price": ("rt_price", "ss_price", "real_time_price", "price", "clearing_price", "实时电价", "实时出清电价", "实时出清价", "出清电价", "实时价格"),
-    "total_load": ("total_load", "load", "system_load", "区域总负荷", "系统总负荷", "系统负荷", "总负荷", "负荷"),
-    "net_load": ("net_load", "净负荷", "统调净负荷"),
-    "renewable_output": ("renewable_output", "renewable", "re_output", "新能源出力", "风光出力"),
-    "wind_output": ("wind_output", "wind", "风电出力", "风电"),
-    "pv_output": ("pv_output", "solar_output", "solar", "pv", "光伏出力", "光伏"),
-    "source_id": ("source_id", "source", "数据来源", "来源"),
-}
 
 _TOU_ALIASES: dict[str, tuple[str, ...]] = {
     "province": ("province", "prov", "省份", "省"),
@@ -75,18 +62,6 @@ _PERIOD_SYNONYMS = {
 }
 
 _TIME_HHMM_RE = re.compile(r"^(\d{1,2}):(\d{2})(?::(\d{2}))?$")
-
-
-def _clean_header_key(name: Any) -> str:
-    text = str(name).strip().lstrip("\ufeff").lower()
-    text = re.sub(r"[（(][^）)]*[）)]", "", text)
-    text = re.sub(r"[\s\-_/]+", "_", text).strip("_")
-    return text
-
-
-def _detect_kwh_header(raw_header: str) -> bool:
-    low = raw_header.lower().replace(" ", "")
-    return "元/kwh" in low or "cny/kwh" in low or "kwh" in low
 
 
 def _map_columns(df: pd.DataFrame, aliases: dict[str, tuple[str, ...]]) -> tuple[dict[str, str], dict[str, str]]:
@@ -166,6 +141,8 @@ def _parse_time_minutes(value: Any) -> int | None:
         return None
     hh = int(match.group(1))
     mm = int(match.group(2))
+    if int(match.group(3) or "0") or mm % 15:
+        return None
     if hh == 24 and mm == 0:
         return 1440
     if 0 <= hh <= 23 and 0 <= mm <= 59:
@@ -177,27 +154,24 @@ def _build_spot_timestamps(
     df: pd.DataFrame,
     col_map: dict[str, str],
     *,
-    hourly_mode: str,
+    series_keys: list[pd.Series],
 ) -> tuple[pd.Series, pd.Series, pd.Series]:
     """返回 (trade_date_str, timestamp_str, point_id_int64) 序列。"""
     if "timestamp" in col_map:
-        raw_ts = df[col_map["timestamp"]].astype(str).str.strip()
+        raw_ts = df[col_map["timestamp"]].astype("string").str.strip().str.replace(
+            r"\+08:?00$", "", regex=True
+        )
         # 兼容 "YYYY-MM-DD 24:00" 或 "YYYY-MM-DD 24:00:00" 终点标签
-        parsed_list: list[pd.Timestamp | pd.NaT] = []
-        has_24 = False
-        for val in raw_ts:
-            m = re.fullmatch(r"(\d{4}-\d{2}-\d{2})[ T]24:00(?::00)?", val)
-            if m:
-                has_24 = True
-                parsed_list.append(pd.Timestamp(m.group(1)) + pd.Timedelta(hours=24))
-            else:
-                parsed_list.append(pd.to_datetime(val, errors="coerce"))
-        dt = pd.Series(parsed_list, index=df.index)
-        if has_24:
-            # 终点标签序列统一回移一个步长
-            valid_sorted = dt.dropna().sort_values().drop_duplicates()
-            step = valid_sorted.diff().dropna().min() if len(valid_sorted) >= 2 else pd.Timedelta(minutes=15)
-            dt = dt - step
+        ends = raw_ts.str.fullmatch(r"\d{4}-\d{2}-\d{2}[ T]24:00(?::00)?", na=False)
+        local = raw_ts.str.replace(r"[ T]24:00(?::00)?$", " 00:00:00", regex=True)
+        dt = pd.to_datetime(local, format="ISO8601", errors="coerce")
+        if dt.isna().any() or not pd.api.types.is_datetime64_dtype(dt) or not (dt.dt.floor("15min") == dt).all():
+            raise ValueError("timestamp 须为对齐 15 分钟的本地时间戳")
+        if ends.any():
+            dt = dt + pd.to_timedelta(ends.astype(int), unit="D")
+            minutes = dt.dt.hour * 60 + dt.dt.minute
+            label_days = raw_ts.str[:10]
+            dt = dt - _end_offset(minutes.mask(ends, 1440), [*series_keys, label_days])
         trade_dates = dt.dt.strftime("%Y-%m-%d")
         timestamps = dt.dt.strftime("%Y-%m-%d %H:%M:%S")
         point_ids = timestamp_to_point_id(timestamps)
@@ -207,6 +181,8 @@ def _build_spot_timestamps(
         raise ValueError("现货数据缺少 timestamp 或 trade_date 列")
 
     raw_date = pd.to_datetime(df[col_map["trade_date"]], errors="coerce")
+    if raw_date.isna().any() or not (raw_date.dt.normalize() == raw_date).all():
+        raise ValueError("trade_date 必须为有效日期，不能含非零时刻")
     date_str = raw_date.dt.strftime("%Y-%m-%d")
 
     if "time" in col_map:
@@ -217,33 +193,43 @@ def _build_spot_timestamps(
         mins_int = mins.astype(int)
         # 如果包含 24:00，自动识别为终点标签并前移一个步长
         if (mins_int == 1440).any():
-            uniq = sorted(mins_int.unique())
-            step = min((b - a for a, b in zip(uniq, uniq[1:])), default=15)
-            mins_int = mins_int - step
-        dt = raw_date + pd.to_timedelta(mins_int, unit="m")
+            offset = _end_offset(mins_int, [*series_keys, date_str])
+        else:
+            offset = pd.Timedelta(0)
+        dt = raw_date + pd.to_timedelta(mins_int, unit="m") - offset
         timestamps = dt.dt.strftime("%Y-%m-%d %H:%M:%S")
         point_ids = timestamp_to_point_id(timestamps)
         return date_str, timestamps, point_ids
 
     if "point_id" in col_map:
-        pts = pd.to_numeric(df[col_map["point_id"]], errors="coerce")
-        if pts.isna().any():
-            raise ValueError("point_id 列存在无法解析的数值")
-        pts_int = pts.astype(int)
-        max_pts_per_day = int(df.groupby(date_str).size().max()) if not df.empty else 0
-        if int(pts_int.max()) <= 24 and max_pts_per_day <= 24:
-            offset_min = (pts_int - 1) * 60
-        else:
-            offset_min = (pts_int - 1) * 15
+        pts_int = _point_numbers(df[col_map["point_id"]])
+        groups = pts_int.groupby([*series_keys, date_str], sort=False)
+        hourly = (groups.transform("max") <= 24) & (groups.transform("size") <= 24)
+        offset_min = (pts_int - 1) * 15
+        offset_min = offset_min.where(~hourly, offset_min * 4)
         dt = raw_date + pd.to_timedelta(offset_min, unit="m")
         timestamps = dt.dt.strftime("%Y-%m-%d %H:%M:%S")
-        if int(pts_int.max()) <= 24 and max_pts_per_day <= 24 and hourly_mode == "keep_hourly":
-            point_ids = (pts_int * 4 - 3).astype("Int64")
-        else:
-            point_ids = timestamp_to_point_id(timestamps)
+        point_ids = (offset_min // 15 + 1).astype("Int64")
         return date_str, timestamps, point_ids
 
     raise ValueError("现货数据需提供 timestamp，或同时提供 trade_date 与 time/point_id")
+
+
+def _end_offset(minutes, keys):
+    """各省、来源、日期独立识别时段终点，时间缺失不能扩大步长。"""
+    ending = minutes.eq(1440).groupby(keys, sort=False).transform("any")
+    if (ending & minutes.eq(0)).any():
+        raise ValueError("同一天不能混用 00:00 起点与 24:00 终点")
+    hourly = minutes.mod(60).eq(0).groupby(keys, sort=False).transform("all")
+    return pd.to_timedelta(ending.astype(int) * (15 + 45 * hourly.astype(int)), unit="m")
+
+
+def _point_numbers(values):
+    pts = pd.to_numeric(values, errors="coerce")
+    if (pts.isna().any() or not pts.between(1, 96).all() or (pts % 1).any()
+            or pd.api.types.is_bool_dtype(pts)):
+        raise ValueError("point_id 须为 1 至 96 的整数")
+    return pts.astype(int)
 
 
 def normalize_spot_dataframe(
@@ -261,8 +247,6 @@ def normalize_spot_dataframe(
     if "da_price" not in col_map and "rt_price" not in col_map:
         raise ValueError("现货数据缺少电价列（da_price / rt_price / price / 出清电价）")
 
-    trade_date, timestamp, point_id = _build_spot_timestamps(raw_df, col_map, hourly_mode=hourly_mode)
-
     if "province" in col_map:
         provinces = raw_df[col_map["province"]].map(
             lambda v: default_province if pd.isna(v) or not str(v).strip() else normalize_province(str(v))
@@ -277,12 +261,25 @@ def normalize_spot_dataframe(
     else:
         sources = pd.Series([source_id] * len(raw_df), index=raw_df.index)
 
+    trade_date, timestamp, point_id = _build_spot_timestamps(raw_df, col_map, series_keys=[provinces, sources])
+    if "timestamp" in col_map and "trade_date" in col_map:
+        day = pd.to_datetime(raw_df[col_map["trade_date"]], errors="coerce").dt.strftime("%Y-%m-%d")
+        if day.isna().any() or not (trade_date == day).all():
+            raise ValueError("timestamp 与 trade_date 日期不一致")
+    if "point_id" in col_map and ("time" in col_map or "timestamp" in col_map):
+        supplied = _point_numbers(raw_df[col_map["point_id"]])
+        keys = [provinces, sources, trade_date]
+        matches = supplied.eq(point_id).groupby(keys).transform("all")
+        hourly = (supplied * 4 - 3).eq(point_id).groupby(keys).transform("all")
+        if not (matches | hourly).all():
+            raise ValueError("point_id 与时段起点不一致")
+
     def _price_col(key: str) -> pd.Series:
         if key not in col_map:
             return pd.Series([float("nan")] * len(raw_df), index=raw_df.index, dtype="float64")
         orig = col_map[key]
         vals = pd.to_numeric(raw_df[orig], errors="coerce").astype("float64")
-        unit = price_unit or ("CNY/kWh" if _detect_kwh_header(orig) else "CNY/MWh")
+        unit = price_unit or ("CNY/kWh" if price_multiplier(orig) == 1000 else "CNY/MWh")
         if unit == "CNY/kWh":
             vals = vals * 1000.0
         elif unit != "CNY/MWh":
@@ -352,27 +349,22 @@ def _maybe_expand_hourly_to_96(df: pd.DataFrame) -> pd.DataFrame:
     """将纯小时级（每日 <= 24 条且全为整点）的数据扩展为 15 分钟 96 点。"""
     if df.empty:
         return df
-    expanded_groups: list[pd.DataFrame] = []
-    for (_, _, _), group in df.groupby(["province", "source_id", "trade_date"], sort=False):
-        dt = pd.to_datetime(group["timestamp"], format="%Y-%m-%d %H:%M:%S", errors="coerce")
-        is_hourly = (
-            len(group) <= 24
-            and dt.notna().all()
-            and bool((dt.dt.minute == 0).all())
-            and not bool(dt.duplicated().any())
-        )
-        if not is_hourly:
-            expanded_groups.append(group)
-            continue
-        chunks: list[pd.DataFrame] = []
-        for step_min in (0, 15, 30, 45):
-            copy = group.copy()
-            shifted = dt + pd.Timedelta(minutes=step_min)
-            copy["timestamp"] = shifted.dt.strftime("%Y-%m-%d %H:%M:%S").values
-            copy["point_id"] = timestamp_to_point_id(copy["timestamp"]).values
-            chunks.append(copy)
-        expanded_groups.append(pd.concat(chunks, ignore_index=True))
-    return pd.concat(expanded_groups, ignore_index=True)
+    # 一次分组标记可展开的序列，避免为每户、每天构建四张小表。
+    keys = ["province", "source_id", "trade_date"]
+    daily = [df[k] for k in keys]
+    dt = pd.to_datetime(df["timestamp"], format="%Y-%m-%d %H:%M:%S", errors="coerce")
+    eligible = dt.eq(dt.dt.floor("h")) & ~df.duplicated(keys + ["timestamp"], keep=False)
+    group = eligible.groupby(daily, sort=False)
+    expand = group.transform("all") & (group.transform("size") <= 24)
+    if not expand.any():
+        return df
+    hourly = df.loc[expand]
+    result = hourly.loc[hourly.index.repeat(4)].reset_index(drop=True)
+    offset = pd.to_timedelta(result.index % 4 * 15, unit="m")
+    shifted = dt[expand].repeat(4).reset_index(drop=True) + offset
+    result["timestamp"] = shifted.dt.strftime("%Y-%m-%d %H:%M:%S")
+    result["point_id"] = (shifted.dt.hour * 4 + shifted.dt.minute // 15 + 1).astype("Int64")
+    return pd.concat([df.loc[~expand], result], ignore_index=True)
 
 
 def normalize_tou_dataframe(

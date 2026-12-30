@@ -3,9 +3,6 @@ import json
 from pathlib import Path
 
 from powerkit.models import PowerInputError
-from powerkit.service import PowerService
-
-from .service import perform
 
 
 def register(sub):
@@ -22,6 +19,10 @@ def register(sub):
 
 
 def run(args):
+    from powerkit.service import PowerService
+
+    from .service import perform
+
     try:
         if bool(args.file) == bool(args.sample):
             raise ValueError("指定文件或 --sample，二选一")

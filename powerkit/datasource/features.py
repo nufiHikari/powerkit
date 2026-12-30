@@ -11,6 +11,7 @@ import pandas as pd
 
 from powerkit.datasource.profiles import get_province_profile, normalize_province
 from powerkit.datasource.store import MarketDataStore
+from powerkit.models import PowerInputError
 
 
 def _decimal_str(value: Any, places: int = 4) -> str:
@@ -37,6 +38,7 @@ def build_feature_wide_table(
     include_calendar: bool = True,
     include_coal: bool = True,
     spike_threshold_mwh: float | None = None,
+    require_single_source: bool = False,
 ) -> pd.DataFrame:
     """按 15 分钟时间戳拼接现货电价、气象边界、交易日历与动力煤基准特征宽表。"""
     profile = get_province_profile(province)
@@ -52,6 +54,11 @@ def build_feature_wide_table(
         return spot
 
     if spot_source_id is None and spot["source_id"].nunique() > 1:
+        if require_single_source:
+            choices = ", ".join(sorted(spot["source_id"].unique())[:8])
+            raise PowerInputError(
+                f"请指定单一 spot_source_id，当前包含 {choices}", code="AMBIGUOUS_SOURCE",
+            )
         chosen_source = sorted(spot["source_id"].unique())[0]
         spot = spot.loc[spot["source_id"] == chosen_source].copy()
 
@@ -196,10 +203,17 @@ def export_pyomo_arbitrage_script(
     if price_col not in df.columns:
         raise ValueError(f"缺少电价列：{price_col!r}")
     series = pd.to_numeric(df[price_col], errors="coerce")
-    if series.isna().any():
-        raise ValueError(f"电价列 {price_col!r} 存在空值")
-    prices = [round(float(v), 4) for v in series.tolist()]
+    if not np.isfinite(series).all():
+        raise ValueError(f"电价列 {price_col!r} 存在空值或非有限数")
+    prices = [float(v) for v in series]
     term = initial_mwh if terminal_mwh is None else terminal_mwh
+    params = (energy_min_mwh, energy_max_mwh, initial_mwh, term, power_mw, dt_hours, eta_c, eta_d, wear_cost)
+    if not all(math.isfinite(x) for x in params) or not (
+        0 <= energy_min_mwh <= initial_mwh <= energy_max_mwh
+        and energy_min_mwh <= term <= energy_max_mwh
+        and power_mw >= 0 and dt_hours > 0 and 0 < eta_c <= 1 and 0 < eta_d <= 1 and wear_cost >= 0
+    ):
+        raise ValueError("无效储能约束，请核对功率、时长、能量、效率和磨损成本")
     return f"""# power-kit 15 分钟储能套利优化脚本（Pyomo + HiGHS）
 # 运行前提：在独立环境安装 pyomo 和 highspy
 import pyomo.environ as pyo
@@ -217,6 +231,10 @@ m.T = pyo.RangeSet(0, len(prices) - 1)
 m.p_ch = pyo.Var(m.T, bounds=(0.0, power_mw))
 m.p_dis = pyo.Var(m.T, bounds=(0.0, power_mw))
 m.soc = pyo.Var(m.T, bounds=(soc_min, soc_max))
+# 负电价下电能损耗可能带来收益，显式约束同一时段的充放互斥。
+m.charging = pyo.Var(m.T, domain=pyo.Binary)
+m.charge_limit = pyo.Constraint(m.T, rule=lambda m, t: m.p_ch[t] <= power_mw * m.charging[t])
+m.discharge_limit = pyo.Constraint(m.T, rule=lambda m, t: m.p_dis[t] <= power_mw * (1 - m.charging[t]))
 
 def soc_balance(model, t):
     prev = soc_init if t == 0 else model.soc[t - 1]
@@ -242,6 +260,7 @@ def evaluate_price_forecast(
     *,
     y_naive: Any = None,
     dm_loss: str = "squared",
+    dm_block_size: int = 1,
 ) -> dict[str, float | None]:
     """计算 epftoolbox 基准指标：MAE、RMSE、sMAPE(%)、MASE 与 Diebold-Mariano 检验。"""
     yt = np.asarray(y_true, dtype=float)
@@ -282,6 +301,10 @@ def evaluate_price_forecast(
     p_value: float | None = None
     if dm_loss not in ("squared", "absolute"):
         raise ValueError("dm_loss 仅支持 'squared' 或 'absolute'")
+    if type(dm_block_size) is not int or dm_block_size <= 0 or len(dm_d) % dm_block_size:
+        raise ValueError("dm_block_size 须为可整分损失差序列长度的正整数")
+    if dm_block_size > 1:
+        dm_d = dm_d.reshape(-1, dm_block_size).mean(axis=1)
     if len(dm_d) >= 2:
         std = float(np.std(dm_d, ddof=1))
         if std > 0:

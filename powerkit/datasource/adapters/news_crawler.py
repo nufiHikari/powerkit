@@ -19,7 +19,7 @@ from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin, urlsplit, urlunsplit
 import xml.etree.ElementTree as ET
 
@@ -42,9 +42,10 @@ from powerkit.datasource.store import (
     NEWS_COLUMNS,
     MarketDataStore,
 )
-from powerkit.notices import import_notice
-from powerkit.storage import PowerStorage
 from powerkit.timegrid import SHANGHAI
+
+if TYPE_CHECKING:
+    from powerkit.storage import PowerStorage
 
 DEFAULT_USER_AGENT = "Mozilla/5.0 (compatible; powerkit-datasource/0.1; +local)"
 MAX_CONTENT_CHARS = 200_000
@@ -1235,6 +1236,8 @@ def sync_news_to_notices(
     notice_ids: list[str] = []
 
     if candidates:
+        from powerkit.notices import import_notice
+
         with TemporaryDirectory(prefix="powerkit-news-sync-") as tmp:
             tmp_dir = Path(tmp)
             for idx, rec in enumerate(candidates):

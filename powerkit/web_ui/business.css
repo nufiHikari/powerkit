@@ -1,0 +1,142 @@
+/* 现货研究与对账工作区 */
+body[data-state="business"] :is(header .bar, #filters) { display: none; }
+#business { margin-top: 20px; }
+.biz-top h2 { margin: 0; font-size: 22px; }
+.biz-top button { margin-left: auto; }
+.biz-top small { color: var(--ok); }
+.biz-nav { margin: 12px 0 18px; }
+.biz-nav .active { background: #65c9f60e; }
+.biz-layout {
+  display: grid;
+  grid-template-columns: minmax(300px, 330px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.biz-form {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px;
+}
+.biz-stack, .biz-fields, .biz-output {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.biz-fields { gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.biz-form label { font-size: 13px; gap: 5px; }
+.biz-form :is(input, select) { width: 100%; padding: 8px 10px; font-size: 14px; }
+.biz-form input[type="file"] { font-size: 12px; padding: 6px; }
+.biz-form input[type="checkbox"] { width: 16px; height: 16px; margin: 0 8px 0 0; }
+.biz-form summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+.biz-form details > :not(summary) { margin-top: 10px; }
+.biz-form small { display: block; }
+.biz-form .bar { gap: 8px; margin-top: 4px; }
+.biz-form button { padding: 9px 12px; }
+.biz-form .primary { flex: 1; }
+.biz-form .bad { font-size: 13px; overflow-wrap: anywhere; }
+.biz-form :is(.biz-status, .bad):empty { display: none; }
+.biz-form .biz-check { display: flex; flex-direction: row-reverse; align-items: center; justify-content: start; gap: 0; }
+.biz-output { scroll-margin-top: 12px; }
+.biz-output-head { gap: 8px; }
+.biz-output-head b { margin-right: auto; font-size: 16px; }
+.biz-output-head button, .biz-table-tools :is(select, input, button) { font-size: 13px; }
+.biz-intro, .biz-panel { padding: clamp(14px, 2vw, 24px); }
+.biz-intro h3, .biz-panel h3 { font-size: 16px; }
+.biz-intro p, .biz-panel p { margin: 8px 0; overflow-wrap: anywhere; }
+.biz-day-picker { margin: 14px 0; gap: 8px; }
+.biz-day-picker select { margin-right: auto; }
+.biz-day-picker :is(select, input, button) { min-width: 0; font-size: 13px; padding: 7px 9px; }
+.biz-day-picker + div .biz-panel { padding: 12px 0; border: 0; background: transparent; box-shadow: none; }
+.biz-links { margin-top: 22px; gap: 14px; }
+.biz-links a { color: var(--accent); text-underline-offset: 4px; }
+.biz-links a:hover { color: var(--text); }
+.biz-scroll { overflow: auto; margin: 14px 0 6px; max-height: 480px; border-radius: 7px; }
+.biz-scroll table { font-size: 13px; }
+.biz-scroll :is(td, th) { padding: 10px 12px; }
+.biz-scroll td:last-child { min-width: 120px; }
+.biz-scroll tbody tr:hover { background: var(--bg-panel); }
+.biz-scroll .biz-flag { background: #f4837310; }
+.biz-scroll .biz-flag td:first-child { box-shadow: inset 2px 0 #ed897a; }
+.biz-scroll .biz-detail-link {
+  color: var(--accent);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  border: 0;
+  padding: 2px 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+}
+.biz-scroll .biz-detail-link:hover { color: var(--text); }
+.biz-table-tools { gap: 8px; margin-top: 16px; }
+.biz-table-tools input { flex: 1 1 120px; max-width: 220px; }
+.biz-table-tools small { margin-left: auto; }
+.biz-metrics { display: grid; gap: 10px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.biz-metrics article { padding: 14px; background: linear-gradient(105deg, #182d48, var(--bg-elevated)); }
+.biz-metrics b { font-size: clamp(17px, 1.5vw, 24px); line-height: 1.3; margin-top: 6px; }
+.biz-metrics small { font-size: 12px; }
+.biz-legend { margin: 8px 0; font-size: 13px; }
+.biz-legend small { margin-left: auto; }
+.biz-panel svg { display: block; width: 100%; height: clamp(150px, 16vw, 220px); cursor: crosshair; }
+.biz-axis { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.biz-slider { width: 100%; padding: 0; margin: 8px 0; cursor: pointer; }
+.biz-readout { display: block; font-size: 13px; white-space: normal; }
+.biz-blue { color: #79bfff; }
+.biz-status, .biz-warn { color: #ffc369; }
+.biz-footnote { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+@media (max-width: 1160px) {
+  .biz-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 880px) {
+  .biz-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .biz-form { padding: 16px; }
+  .biz-form .bar .primary { flex: 2; }
+  .biz-form .bar button { flex: 1; }
+}
+@media (max-width: 560px) {
+  #business { margin-top: 12px; }
+  .biz-top { gap: 8px; }
+  .biz-top h2 { font-size: 18px; }
+  .biz-top small { order: 3; width: 100%; }
+  .biz-top button { padding: 5px 10px; font-size: 13px; }
+  .biz-nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
+  .biz-nav button { font-size: 13px; padding-inline: 0; }
+  .biz-output-head b { width: 100%; }
+  .biz-output-head button { flex: auto; padding-inline: 6px; }
+  .biz-metrics article { padding: 12px; }
+  .biz-table-tools input { max-width: none; }
+  .biz-table-tools small { width: 34%; margin-left: 0; margin-right: auto; }
+  .biz-table-tools select[hidden] + input { flex-basis: 100%; }
+  .biz-day-picker select { flex-basis: 100%; }
+  .biz-day-picker input { flex: 1 1 100px; }
+  .biz-day-picker button { padding-inline: 6px; }
+  .biz-panel .biz-scroll { max-height: 530px; }
+  .biz-panel .biz-scroll :is(table, tbody) { display: block; }
+  .biz-panel .biz-scroll thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .biz-panel .biz-scroll tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+    padding: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  .biz-panel .biz-scroll tr:nth-child(even):not(.biz-flag) { background: var(--bg-panel); }
+  .biz-panel .biz-scroll td {
+    display: block;
+    border: 0;
+    min-width: 0;
+    padding: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .biz-panel .biz-scroll td::before { content: attr(data-label); display: block; font-size: 11px; color: var(--muted); }
+  .biz-panel .biz-scroll td:first-child { box-shadow: none; }
+  .biz-panel .biz-scroll tr.biz-flag { border-left: 2px solid #ed897a; }
+  .biz-panel .biz-scroll td:is([data-label="排查建议"], [data-label="说明"], [data-label="策略"], [data-label="模型"]) {
+    grid-column: 1 / -1;
+  }
+  .biz-intro .biz-scroll :is(th, td) { white-space: normal; padding: 8px; }
+  .biz-intro .biz-scroll td:nth-child(2) { overflow-wrap: anywhere; }
+}

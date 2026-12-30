@@ -8,7 +8,7 @@ export function client(signal) {
         body: JSON.stringify(body),
       }),
     });
-    if (res.ok && path === "clean/export") return res.blob();
+    if (res.ok && path.endsWith("/export")) return res.blob();
     const payload = await res.json();
     if (!res.ok || payload.error) {
       const e = payload.error || {};
@@ -28,6 +28,18 @@ export function client(signal) {
   }
   const id = encodeURIComponent;
   return {
+    parseFile: (body) => request("analysis/parse", body),
+    storageAnalysis: (body) => request("quant/storage/analyze", body),
+    priceBacktest: (body) => request("quant/price/backtest", body),
+    reconcile: (body) => request("settle/reconcile", body),
+    portfolio: (body) => request("settle/portfolio", body),
+    analysisExport: (kind, body, format, data_version) => {
+      const routes = {
+        storage: "quant/storage/analyze", backtest: "quant/price/backtest",
+        reconcile: "settle/reconcile", portfolio: "settle/portfolio",
+      };
+      return request(routes[kind] + "/export", { ...body, format, data_version });
+    },
     clean: (action, body) => request("clean/" + action, body),
     lab: (name, params) => request("lab/" + name, params),
     policies: query => request("policies?" + query),

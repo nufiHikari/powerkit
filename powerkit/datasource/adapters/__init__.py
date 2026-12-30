@@ -1,20 +1,15 @@
 """power-kit 标准化数据源适配器集合。"""
 
-from powerkit.datasource.adapters.local_csv import LocalCSVAdapter, ZhidianDCAdapter
-from powerkit.datasource.adapters.macro import CoalBenchmarkAdapter, TradingCalendarAdapter
-from powerkit.datasource.adapters.news_crawler import PowerNewsCrawlerAdapter
-from powerkit.datasource.adapters.open_meteo import OpenMeteoAdapter
-from powerkit.datasource.adapters.public_quotes import ManualImportAdapter, WebScraperAdapter
-from powerkit.datasource.adapters.rest_api import RestAPIAdapter
+from powerkit._exports import lazy_exports
 
-__all__ = [
-    "LocalCSVAdapter",
-    "ZhidianDCAdapter",
-    "OpenMeteoAdapter",
-    "ManualImportAdapter",
-    "WebScraperAdapter",
-    "TradingCalendarAdapter",
-    "CoalBenchmarkAdapter",
-    "RestAPIAdapter",
-    "PowerNewsCrawlerAdapter",
-]
+__all__, __getattr__, __dir__ = lazy_exports(globals(), {
+    "LocalCSVAdapter": (".local_csv", "LocalCSVAdapter"),
+    "ZhidianDCAdapter": (".local_csv", "ZhidianDCAdapter"),
+    "OpenMeteoAdapter": (".open_meteo", "OpenMeteoAdapter"),
+    "ManualImportAdapter": (".public_quotes", "ManualImportAdapter"),
+    "WebScraperAdapter": (".public_quotes", "WebScraperAdapter"),
+    "TradingCalendarAdapter": (".macro", "TradingCalendarAdapter"),
+    "CoalBenchmarkAdapter": (".macro", "CoalBenchmarkAdapter"),
+    "RestAPIAdapter": (".rest_api", "RestAPIAdapter"),
+    "PowerNewsCrawlerAdapter": (".news_crawler", "PowerNewsCrawlerAdapter"),
+})
